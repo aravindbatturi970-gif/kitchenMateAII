@@ -1,0 +1,32 @@
+{
+  "name": "kitchenmate-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KitchenMate AI - AI-powered kitchen inventory and recipe suggestions",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc --noEmit",
+    "db:reset": "bun scripts/reset-db.ts",
+    "make-admin": "bun scripts/make-admin.ts",
+    "audit": "bun scripts/audit.ts"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "lucide-react": "^1.88.0",
+    "next": "16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@opennextjs/cloudflare": "1.20.12",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5",
+    "wrangler": "4.148.0"
+  }
+}
