@@ -83,49 +83,95 @@ function d1Driver(db: D1Database): Driver {
 /* --------------------------------- Local libSQL -------------------------------- */
 
 async function libsqlDriver(): Promise<Driver> {
-  const { mkdirSync } = await import("node:fs");
-  const path = await import("node:path");
-  const { createClient } = await import("@libsql/client");
-
   const configured = process.env.DATABASE_URL?.trim();
-  let url = configured && configured.length > 0 ? configured : "";
+  let url = configured ?? "";
+
+  // Vercel must use a persistent cloud database.
+  if (
+    process.env.VERCEL === "1" &&
+    (!url || url.startsWith("file:"))
+  ) {
+    throw new Error(
+      "Vercel requires a remote DATABASE_URL. Configure Turso DATABASE_URL and DATABASE_AUTH_TOKEN."
+    );
+  }
+
+  // Local development can continue using SQLite.
   if (!url) {
+    const { mkdirSync } = await import("node:fs");
+    const path = await import("node:path");
+
     const dir = path.join(process.cwd(), "data");
     mkdirSync(dir, { recursive: true });
+
     url = `file:${path.join(dir, "kitchenmate.db")}`;
   }
+
+  // Create directories only for local SQLite databases.
   if (url.startsWith("file:")) {
-    mkdirSync(path.dirname(url.slice("file:".length)), { recursive: true });
+    const { mkdirSync } = await import("node:fs");
+    const path = await import("node:path");
+
+    mkdirSync(
+      path.dirname(url.slice("file:".length)),
+      { recursive: true }
+    );
   }
+
+  const authToken = process.env.DATABASE_AUTH_TOKEN?.trim();
+
+  if (process.env.VERCEL === "1" && !authToken) {
+    throw new Error(
+      "DATABASE_AUTH_TOKEN is missing from Vercel environment variables."
+    );
+  }
+
+  const { createClient } = await import("@libsql/client");
 
   const client = createClient({
     url,
-    authToken: process.env.DATABASE_AUTH_TOKEN,
+    authToken: authToken || undefined,
   });
 
   return {
     async query(sql, args) {
-      const result = await client.execute({ sql, args: args as never });
+      const result = await client.execute({
+        sql,
+        args: args as never,
+      });
+
       return result.rows.map((row) => {
         const out: Record<string, unknown> = {};
+
         result.columns.forEach((column, index) => {
           out[column] = row[index];
         });
+
         return out;
       });
     },
+
     async execute(sql, args) {
-      const result = await client.execute({ sql, args: args as never });
+      const result = await client.execute({
+        sql,
+        args: args as never,
+      });
+
       return { rowsAffected: result.rowsAffected };
     },
+
     async executeMany(statements) {
       await client.batch(
-        statements.map((statement) => ({ sql: statement.sql, args: (statement.args ?? []) as never })),
-        "write",
+        statements.map((statement) => ({
+          sql: statement.sql,
+          args: (statement.args ?? []) as never,
+        })),
+        "write"
       );
     },
   };
 }
+
 
 function getDriver(): Promise<Driver> {
   if (!globalForDb.__kmDriver) {
