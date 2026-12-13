@@ -116,13 +116,13 @@ async function libsqlDriver(): Promise<Driver> {
     (!url || url.startsWith("file:"))
   ) {
     throw new Error(
-      "Vercel requires a remote Turso DATABASE_URL. Configure TURSO_DATABASE_URL."
+      "Vercel needs a remote Turso URL. Set DATABASE_URL (or TURSO_DATABASE_URL) to a libsql:// address."
     );
   }
 
   if (process.env.VERCEL === "1" && !authToken) {
     throw new Error(
-      "Turso authentication token is missing. Configure TURSO_AUTH_TOKEN."
+      "Turso auth token is missing. Set DATABASE_AUTH_TOKEN (or TURSO_AUTH_TOKEN)."
     );
   }
 

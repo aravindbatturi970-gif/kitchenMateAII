@@ -129,6 +129,8 @@ Copy `.env.example` to `.env.local` and fill in what you need. **The app runs wi
 | --- | --- | --- |
 | `DATABASE_URL` | No | `file:./data/kitchenmate.db` by default. Use `libsql://…` for hosted Turso. |
 | `DATABASE_AUTH_TOKEN` | With hosted libSQL | Auth token for the hosted database. |
+| `TURSO_DATABASE_URL` | No | Alias of `DATABASE_URL`, read when that one is empty. |
+| `TURSO_AUTH_TOKEN` | No | Alias of `DATABASE_AUTH_TOKEN`, read when that one is empty. |
 | `OPENAI_API_KEY` | For AI features | Server-side key for vision + chat. Never exposed to the browser. |
 | `OPENAI_BASE_URL` | No | Defaults to `https://freebuff.com/api/v1/paid`. Point at any OpenAI-compatible endpoint. |
 | `AI_MODEL` | No | Chat model (default `gpt-4o-mini`). |
@@ -265,12 +267,15 @@ Vercel's filesystem is ephemeral, so the local SQLite **file will not persist or
 ### 3. Deploy on Vercel
 
 1. **Add New Project** in Vercel and import the repository.
-2. Framework preset: **Next.js**; build command `next build`; install command `bun install` (or `npm install`); Node 20+.
+2. Framework preset: **Next.js**; build command `next build`; install command `bun install`; Node.js **22.x**.
+   `bun.lock` is the only tracked lockfile, so Vercel installs with Bun. Do not commit `package-lock.json`.
 3. Environment variables (Production and Preview):
    - `DATABASE_URL=libsql://…`
    - `DATABASE_AUTH_TOKEN=…`
    - `OPENAI_API_KEY=…` (only if you want AI features)
    - optionally `OPENAI_BASE_URL`, `AI_MODEL`, `AI_VISION_MODEL`
+   Use the `libsql://` URL, never a `file:` path. A `file:` path on Vercel loses all data on every cold start.
+   `lib/db.ts` stops with a clear error on Vercel when the URL or the token is missing.
 4. Deploy. The first request creates tables and seeds the recipe catalogue against your hosted database.
 5. Create your admin: run `bun run make-admin -- you@example.com '…'` locally **with the production `DATABASE_URL` set**, or register normally and promote the account with the same command.
 6. Check `/login`, sign up, add an ingredient, open `/recipes?filter=cook-now`, and confirm persistence after a redeploy.
@@ -280,9 +285,12 @@ Auth redirects are relative, so no callback URL configuration is required. All r
 ### 4. Production build check
 
 ```bash
-bun run build
+bun run build        # local build
 bun run start
+VERCEL=1 bun run build   # same build Vercel runs
 ```
+
+`next.config.ts` keys its file-trace excludes on `VERCEL`. When Vercel sets this flag, the native `@libsql` driver stays in the server bundle. When the flag is unset, the excludes apply for the Cloudflare build. `freebuff.wrangler.jsonc` and `freebuff.open-next.config.ts` are Cloudflare files. Vercel ignores them, and there is no `vercel.json` to maintain.
 
 ---
 
