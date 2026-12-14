@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please log in to use voice entry." }, { status: 401 });
 
-  const limit = rateLimit(`${clientKey(request, "voice")}:${user.id}`, 60, 60 * 60_000);
+  const limit = await rateLimit(`${clientKey(request, "voice")}:${user.id}`, 60, 60 * 60_000);
   if (!limit.ok) {
     return NextResponse.json({ error: "Too many voice entries. Try again shortly." }, { status: 429 });
   }

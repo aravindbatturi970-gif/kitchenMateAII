@@ -11,7 +11,7 @@ export async function submitContactMessageAction(_prev: ActionState, formData: F
   await ensureDb();
   const store = await headers();
   const ip = store.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  const limit = rateLimit(`contact:${ip}`, 5, 30 * 60_000);
+  const limit = await rateLimit(`contact:${ip}`, 5, 30 * 60_000);
   if (!limit.ok) return fail(`Too many messages. Try again in ${limit.retryAfter} seconds.`);
 
   const name = field(formData, "name");

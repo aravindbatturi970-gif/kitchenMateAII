@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please log in to scan ingredients." }, { status: 401 });
 
-  const limit = rateLimit(`${clientKey(request, "scan")}:${user.id}`, 12, 60 * 60_000);
+  const limit = await rateLimit(`${clientKey(request, "scan")}:${user.id}`, 12, 60 * 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: `Too many scans. Try again in ${limit.retryAfter} seconds.` },

@@ -40,7 +40,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please log in first." }, { status: 401 });
 
-  const limit = rateLimit(`${clientKey(request, "chef-ai")}:${user.id}`, 10, 60 * 60_000);
+  const limit = await rateLimit(`${clientKey(request, "chef-ai")}:${user.id}`, 10, 60 * 60_000);
   if (!limit.ok) {
     return NextResponse.json({ error: `Too many AI requests. Try again in ${limit.retryAfter} seconds.` }, { status: 429 });
   }

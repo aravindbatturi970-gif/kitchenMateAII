@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ suggestions: [] }, { status: 401 });
 
-  const limit = rateLimit(clientKey(request, "ingredient-suggest"), 120, 60_000);
+  const limit = await rateLimit(clientKey(request, "ingredient-suggest"), 120, 60_000);
   if (!limit.ok) return NextResponse.json({ suggestions: [] }, { status: 429 });
 
   const url = new URL(request.url);

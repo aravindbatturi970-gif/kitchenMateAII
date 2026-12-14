@@ -37,7 +37,7 @@ export async function registerAction(_prev: ActionState, formData: FormData): Pr
   if (password.length < 8) return fail("Password must be at least 8 characters long.");
   if (password !== confirm) return fail("Passwords do not match.");
 
-  const limit = rateLimit(`register:${await clientIp()}`, 10, 15 * 60_000);
+  const limit = await rateLimit(`register:${await clientIp()}`, 10, 15 * 60_000);
   if (!limit.ok) return fail(`Too many sign-up attempts. Try again in ${limit.retryAfter} seconds.`);
 
   const existing = await findUserByEmail(email);
@@ -54,7 +54,7 @@ export async function loginAction(_prev: ActionState, formData: FormData): Promi
   const password = field(formData, "password");
   if (!email || !password) return fail("Enter your email and password.");
 
-  const limit = rateLimit(`login:${email}:${await clientIp()}`, 8, 10 * 60_000);
+  const limit = await rateLimit(`login:${email}:${await clientIp()}`, 8, 10 * 60_000);
   if (!limit.ok) return fail(`Too many login attempts. Try again in ${limit.retryAfter} seconds.`);
 
   const user = await findUserByEmail(email);
@@ -78,7 +78,7 @@ export async function requestPasswordResetAction(
   const email = normaliseEmail(field(formData, "email"));
   if (!isValidEmail(email)) return fail("Please enter a valid email address.");
 
-  const limit = rateLimit(`reset:${await clientIp()}`, 6, 15 * 60_000);
+  const limit = await rateLimit(`reset:${await clientIp()}`, 6, 15 * 60_000);
   if (!limit.ok) return fail(`Too many reset attempts. Try again in ${limit.retryAfter} seconds.`);
 
   const user = await findUserByEmail(email);

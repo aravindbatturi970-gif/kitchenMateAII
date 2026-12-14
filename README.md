@@ -144,7 +144,7 @@ Copy `.env.example` to `.env.local` and fill in what you need. **The app runs wi
 
 The schema lives in [`lib/schema-sql.ts`](lib/schema-sql.ts) and covers:
 
-`users`, `sessions`, `auth_tokens`, `user_profiles`, `ingredient_categories`, `ingredients`, `kitchen_inventory`, `recipes`, `recipe_ingredients`, `recipe_instructions`, `favourites`, `recipe_views`, `shopping_lists`, `shopping_list_items`, `meal_plans`, `cooking_history`, `notifications`, `user_feedback`.
+`users`, `sessions`, `auth_tokens`, `user_profiles`, `ingredient_categories`, `ingredients`, `kitchen_inventory`, `recipes`, `recipe_ingredients`, `recipe_instructions`, `favourites`, `recipe_views`, `shopping_lists`, `shopping_list_items`, `meal_plans`, `cooking_history`, `notifications`, `rate_limits`, `user_feedback`.
 
 Key guarantees:
 
@@ -194,7 +194,7 @@ To enable it:
 
 Behaviour without a key: scan returns HTTP 503 with setup instructions, the assistant shows an “Assistant not configured” card, and everything else keeps working. API keys never reach the browser; all requests are made by server route handlers.
 
-Rate limits: 12 scans/hour and 30 assistant messages/hour per user (in-memory limiter, suitable for a single instance; use a shared store if you run many replicas).
+Rate limits: 12 scans/hour and 30 assistant messages/hour per user. The counts live in the `rate_limits` table, so they are shared by every server instance. If a database write fails, the app falls back to an in-memory count so login and sign-up keep working.
 
 ---
 
@@ -355,7 +355,7 @@ public/images/         hero and recipe photography
 - **No email provider is connected.** Password reset and verification links are generated and shown in the UI rather than emailed. The flows are real and token-based; only delivery is missing.
 - **AI requires a key.** Photo recognition and chat are unavailable until `OPENAI_API_KEY` is set. The rest of the app is fully functional without it.
 - **Nutrition and cost are estimates**, labelled as such throughout. No live grocery pricing is fetched.
-- **Rate limiting is in-memory**, which is adequate for a single instance but not shared across serverless replicas.
+- **Rate limiting is stored in the database**, so all serverless instances share one limit. Each request costs one small database write.
 - **Recipe photography is AI-generated** for this project and used as illustrative imagery; actual dishes may look different. Replace files in `public/images/recipes/` if you need photography of the exact preparation.
 - **Recipe count is 28.** The admin editor and schema support adding more without code changes.
 
