@@ -18,6 +18,7 @@ import { getRecipeBySlug, recordRecipeView } from "@/lib/data";
 import { one } from "@/lib/db";
 import { formatMinutes, titleCase } from "@/lib/constants";
 import { RecipeDetailClient } from "@/components/recipe-detail-client";
+import { RecipeVideoLink } from "@/components/recipe-video-link";
 
 export const dynamic = "force-dynamic";
 
@@ -248,6 +249,8 @@ export default async function RecipeDetailPage({ params }: { params: Promise<{ s
           </section>
         </div>
       </div>
+
+      <RecipeVideoLink name={recipe.name} cuisine={recipe.cuisine} />
     </div>
   );
 }
