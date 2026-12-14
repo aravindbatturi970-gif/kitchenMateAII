@@ -7,7 +7,9 @@ import { bulkAddIngredientsAction } from "@/app/actions/inventory";
 import { BulkReview, type ReviewRow } from "@/components/bulk-review";
 import type { ActionState } from "@/lib/action-utils";
 
-const MAX_BYTES = 6 * 1024 * 1024;
+// Vercel limits a serverless request body to 4.5 MB. A base64 image is about
+// 4/3 of the file size, so keep the photo at 3 MB or less.
+const MAX_BYTES = 3 * 1024 * 1024;
 const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
 
 export function ScanEntry({
@@ -38,7 +40,7 @@ export function ScanEntry({
       return;
     }
     if (file.size > MAX_BYTES) {
-      setMessage("That photo is larger than 6 MB. Take a smaller photo or reduce its size.");
+      setMessage("That photo is larger than 3 MB. Take a smaller photo or reduce its size.");
       return;
     }
 
@@ -147,7 +149,7 @@ export function ScanEntry({
             </div>
             <p className="mt-3 text-sm font-semibold">Photograph your ingredients</p>
             <p className="mt-1 text-xs text-muted">
-              JPG, PNG or WebP up to 6 MB. Use good light and keep ingredients visible.
+              JPG, PNG or WebP up to 3 MB. Use good light and keep ingredients visible.
             </p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => inputRef.current?.click()}>

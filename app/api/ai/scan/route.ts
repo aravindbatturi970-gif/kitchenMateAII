@@ -47,8 +47,8 @@ export async function POST(request: Request) {
       { status: 415 },
     );
   }
-  if (image.length > 8_000_000) {
-    return NextResponse.json({ error: "That image is too large. Use a photo under 6 MB." }, { status: 413 });
+  if (image.length > 4_200_000) {
+    return NextResponse.json({ error: "That image is too large. Use a photo under 3 MB." }, { status: 413 });
   }
 
   try {

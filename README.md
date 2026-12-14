@@ -304,7 +304,7 @@ VERCEL=1 bun run build   # same build Vercel runs
 
 **AI returns 429.** Provider rate limit or the app's per-user limit. Wait and retry; limits are 12 scans and 30 chats per hour per user.
 
-**Photo upload fails.** Only JPG/PNG/WebP up to 6 MB are accepted. HEIC photos from iPhones must be converted or shared as JPEG by the OS camera picker.
+**Photo upload fails.** Only JPG/PNG/WebP up to 3 MB are accepted. Vercel limits a function request body to 4.5 MB, and a base64 image is about 4/3 of the file size, so a larger photo is rejected before it reaches the app. HEIC photos from iPhones must be converted or shared as JPEG by the OS camera picker.
 
 **Voice button does nothing.** Speech recognition is not supported in that browser (Safari private mode, some Linux builds) or microphone permission was denied. The transcript box still accepts typed ingredients and uses the same deterministic parser.
 
