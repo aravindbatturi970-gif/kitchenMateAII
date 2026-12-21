@@ -209,7 +209,14 @@ export async function all<T>(
   args: unknown[] = []
 ): Promise<T[]> {
   const driver = await getDriver();
-  return (await driver.query(sql, args)) as T[];
+  const rows = await driver.query(sql, args);
+  // Turso returns Row class instances. React Server Components accept only
+  // plain objects, so copy every row into a plain object.
+  return rows.map((row) => {
+    const plain: Row = {};
+    for (const key of Object.keys(row)) plain[key] = row[key];
+    return plain as T;
+  });
 }
 
 export async function one<T>(

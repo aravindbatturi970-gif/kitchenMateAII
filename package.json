@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "db:reset": "bun scripts/reset-db.ts",
     "make-admin": "bun scripts/make-admin.ts",
+    "set-password": "bun scripts/set-password.ts",
     "audit": "bun scripts/audit.ts"
   },
   "dependencies": {

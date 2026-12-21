@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   Activity,
   BookOpen,
+  Eye,
+  EyeOff,
   FolderPlus,
   Pencil,
   Plus,
@@ -18,6 +20,7 @@ import {
   deleteRecipeAction,
   resolveFeedbackAction,
   saveCategoryAction,
+  setRecipePublishedAction,
 } from "@/app/actions/admin";
 import { AdminRecipeEditor, type AdminRecipe } from "@/components/admin-recipe-editor";
 import { FormMessage, Modal, SubmitButton } from "@/components/ui";
@@ -27,6 +30,7 @@ type Stats = {
   users: number;
   admins: number;
   recipes: number;
+  drafts: number;
   inventoryItems: number;
   favourites: number;
   cookedMeals: number;
@@ -90,6 +94,7 @@ export function AdminPanel({
   const [banner, setBanner] = useState<ActionState>(null);
   const [categoryState, categoryAction] = useActionState(saveCategoryAction, null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
 
   useEffect(() => {
     if (categoryState?.ok) {
@@ -100,10 +105,14 @@ export function AdminPanel({
 
   const filteredRecipes = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return query
-      ? recipes.filter((recipe) => `${recipe.name} ${recipe.cuisine} ${recipe.dietary}`.toLowerCase().includes(query))
-      : recipes;
-  }, [recipes, search]);
+    return recipes.filter((recipe) => {
+      if (statusFilter === "published" && !recipe.isPublished) return false;
+      if (statusFilter === "draft" && recipe.isPublished) return false;
+      return query
+        ? `${recipe.name} ${recipe.cuisine} ${recipe.dietary}`.toLowerCase().includes(query)
+        : true;
+    });
+  }, [recipes, search, statusFilter]);
 
   function run(action: () => Promise<ActionState>) {
     startTransition(async () => {
@@ -162,7 +171,11 @@ export function AdminPanel({
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {[
               { label: "Registered users", value: stats.users, hint: `${stats.signups7d} in the last 7 days` },
-              { label: "Published recipes", value: stats.recipes, hint: `${stats.admins} admin account(s)` },
+              {
+                label: "Published recipes",
+                value: stats.recipes,
+                hint: `${stats.drafts} draft(s) · ${stats.admins} admin account(s)`,
+              },
               { label: "Inventory items", value: stats.inventoryItems, hint: "Across all users" },
               { label: "Meals cooked", value: stats.cookedMeals, hint: `${stats.favourites} favourites saved` },
             ].map((card) => (
@@ -195,13 +208,36 @@ export function AdminPanel({
       {tab === "recipes" && (
         <div className="space-y-3">
           <div className="card flex flex-wrap items-center justify-between gap-2 p-3">
-            <input
-              className="input max-w-xs"
-              placeholder="Search recipes"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label="Search recipes"
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="input max-w-xs"
+                placeholder="Search recipes"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Search recipes"
+              />
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+                {([
+                  { value: "all", label: "All" },
+                  { value: "published", label: "Published" },
+                  { value: "draft", label: "Drafts" },
+                ] as const).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={statusFilter === option.value}
+                    onClick={() => setStatusFilter(option.value)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                      statusFilter === option.value
+                        ? "border-brand bg-brand-soft text-brand-strong dark:text-brand"
+                        : "border-line bg-card text-muted hover:text-ink"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               className="btn btn-primary btn-sm"
@@ -214,6 +250,10 @@ export function AdminPanel({
             </button>
           </div>
 
+          {filteredRecipes.length === 0 && (
+            <p className="card p-4 text-sm text-muted">No recipes match this search.</p>
+          )}
+
           <ul className="card divide-y divide-line">
             {filteredRecipes.map((recipe) => (
               <li key={recipe.id} className="flex flex-wrap items-center gap-3 p-3">
@@ -222,31 +262,52 @@ export function AdminPanel({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{recipe.name}</p>
                   <p className="text-xs text-muted">
-                    {recipe.cuisine} · {recipe.dietary} · {recipe.prepMinutes + recipe.cookMinutes} min ·{" "}
-                    {recipe.isPublished ? "published" : "draft"}
+                    {recipe.cuisine} · {recipe.dietary} · {recipe.prepMinutes + recipe.cookMinutes} min
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => {
-                    setEditing(recipe);
-                    setEditorOpen(true);
-                  }}
-                >
-                  <Pencil size={13} aria-hidden /> Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm text-danger"
-                  disabled={pending}
-                  onClick={() => {
-                    if (!window.confirm(`Delete “${recipe.name}” permanently?`)) return;
-                    run(() => deleteRecipeAction(recipe.id));
-                  }}
-                >
-                  <Trash2 size={14} aria-hidden />
-                </button>
+                <span className={`badge ${recipe.isPublished ? "badge-ok" : "badge-neutral"}`}>
+                  {recipe.isPublished ? "Published" : "Draft"}
+                </span>
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    disabled={pending}
+                    onClick={() => run(() => setRecipePublishedAction(recipe.id, !recipe.isPublished))}
+                  >
+                    {recipe.isPublished ? (
+                      <>
+                        <EyeOff size={13} aria-hidden /> Unpublish
+                      </>
+                    ) : (
+                      <>
+                        <Eye size={13} aria-hidden /> Publish
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditing(recipe);
+                      setEditorOpen(true);
+                    }}
+                  >
+                    <Pencil size={13} aria-hidden /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm text-danger"
+                    disabled={pending}
+                    aria-label={`Delete ${recipe.name}`}
+                    onClick={() => {
+                      if (!window.confirm(`Delete “${recipe.name}” permanently?`)) return;
+                      run(() => deleteRecipeAction(recipe.id));
+                    }}
+                  >
+                    <Trash2 size={14} aria-hidden />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

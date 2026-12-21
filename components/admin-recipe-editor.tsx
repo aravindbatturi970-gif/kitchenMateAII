@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ImagePlus } from "lucide-react";
 import { saveRecipeAction } from "@/app/actions/admin";
 import { FormMessage, SubmitButton } from "@/components/ui";
 import { COST_BANDS, CUISINES, DIFFICULTIES, MEAL_TYPES } from "@/lib/constants";
+import { RECIPE_IMAGE_MAX_BYTES, RECIPE_IMAGE_TYPES } from "@/lib/recipe-image";
 
 export type AdminRecipe = {
   id: string;
@@ -36,9 +38,74 @@ export type AdminRecipe = {
 
 const DIETS = ["vegetarian", "vegan", "eggetarian", "non-vegetarian"];
 
+/** Resize and re-encode a large photo in the browser so it fits the upload limit. */
+async function prepareImage(file: File): Promise<File> {
+  if (file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    if (scale === 1 && file.size <= 600 * 1024) {
+      bitmap.close();
+      return file;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    const context = canvas.getContext("2d");
+    if (!context) {
+      bitmap.close();
+      return file;
+    }
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    bitmap.close();
+    if (!blob) return file;
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export function AdminRecipeEditor({ recipe, onDone }: { recipe: AdminRecipe | null; onDone: () => void }) {
   const router = useRouter();
   const [state, formAction] = useActionState(saveRecipeAction, null);
+  const [preview, setPreview] = useState(recipe?.image ?? "");
+  const [fileNote, setFileNote] = useState("");
+
+  async function onFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const original = input.files?.[0];
+    setFileNote("");
+    if (!original) {
+      setPreview(recipe?.image ?? "");
+      return;
+    }
+    if (!(RECIPE_IMAGE_TYPES as readonly string[]).includes(original.type)) {
+      input.value = "";
+      setFileNote("Use a JPG, PNG, WebP or GIF image.");
+      return;
+    }
+    const prepared = await prepareImage(original);
+    if (prepared.size > RECIPE_IMAGE_MAX_BYTES) {
+      input.value = "";
+      setFileNote("This image is larger than 2 MB even after resizing. Choose a smaller image.");
+      return;
+    }
+    if (prepared !== original) {
+      try {
+        const transfer = new DataTransfer();
+        transfer.items.add(prepared);
+        input.files = transfer.files;
+      } catch {
+        input.value = "";
+        setFileNote("This browser could not prepare the image. Choose a smaller image.");
+        return;
+      }
+    }
+    setPreview(URL.createObjectURL(prepared));
+    setFileNote(`Selected ${prepared.name} (${Math.max(1, Math.round(prepared.size / 1024))} KB). It saves with the recipe.`);
+  }
 
   useEffect(() => {
     if (state?.ok) {
@@ -61,16 +128,49 @@ export function AdminRecipeEditor({ recipe, onDone }: { recipe: AdminRecipe | nu
         </div>
         <div>
           <label className="label" htmlFor="recipe-image">
-            Image path or URL
+            Image path or URL (optional)
           </label>
           <input
             id="recipe-image"
             name="image"
             className="input"
-            defaultValue={recipe?.image ?? "/images/hero-kitchen.jpg"}
+            defaultValue={recipe?.image ?? ""}
             placeholder="/images/recipes/name.jpg"
+            aria-describedby="recipe-image-help"
           />
-          <p className="mt-1 text-xs text-muted">Use a file under /images/ (missing files fall back to a placeholder).</p>
+          <p id="recipe-image-help" className="mt-1 text-xs text-muted">
+            Upload a photo below, or keep a file under /images/. An uploaded photo is used first.
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-line bg-surface-2 p-3">
+        <label className="label" htmlFor="recipe-image-file">
+          Upload recipe image
+        </label>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={preview || "/images/hero-kitchen.jpg"}
+            alt="Recipe image preview"
+            className="h-24 w-full rounded-lg object-cover sm:h-20 sm:w-28"
+          />
+          <div className="flex-1">
+            <input
+              id="recipe-image-file"
+              name="imageFile"
+              type="file"
+              accept={RECIPE_IMAGE_TYPES.join(",")}
+              onChange={onFileChange}
+              className="block w-full text-xs text-muted file:mr-3 file:rounded-full file:border file:border-line file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink hover:file:border-brand"
+            />
+            <p className="mt-1 text-xs text-muted">JPG, PNG, WebP or GIF, up to 2 MB. Large photos are resized in your browser.</p>
+            {fileNote && (
+              <p className="mt-1 flex items-center gap-1 text-xs text-muted" role="status">
+                <ImagePlus size={13} aria-hidden /> {fileNote}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 
@@ -176,7 +276,7 @@ export function AdminRecipeEditor({ recipe, onDone }: { recipe: AdminRecipe | nu
       </div>
 
       <fieldset>
-        <legend className="label">Meal types</legend>
+        <legend className="label">Food category (meal types)</legend>
         <div className="flex flex-wrap gap-2">
           {MEAL_TYPES.map((meal) => (
             <label key={meal.value} className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2 py-1.5 text-xs">

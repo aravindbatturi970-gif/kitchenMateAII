@@ -490,6 +490,7 @@ export type AdminStats = {
   users: number;
   admins: number;
   recipes: number;
+  drafts: number;
   inventoryItems: number;
   favourites: number;
   cookedMeals: number;
@@ -499,11 +500,12 @@ export type AdminStats = {
 };
 
 export async function getAdminStats(): Promise<AdminStats> {
-  const [users, admins, recipes, inventoryItems, favourites, cookedMeals, openFeedback, signups7d, topRecipes] =
+  const [users, admins, recipes, drafts, inventoryItems, favourites, cookedMeals, openFeedback, signups7d, topRecipes] =
     await Promise.all([
       one<{ count: number }>("SELECT COUNT(*) AS count FROM users"),
       one<{ count: number }>("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'"),
-      one<{ count: number }>("SELECT COUNT(*) AS count FROM recipes"),
+      one<{ count: number }>("SELECT COUNT(*) AS count FROM recipes WHERE is_published = 1"),
+      one<{ count: number }>("SELECT COUNT(*) AS count FROM recipes WHERE is_published = 0"),
       one<{ count: number }>("SELECT COUNT(*) AS count FROM kitchen_inventory"),
       one<{ count: number }>("SELECT COUNT(*) AS count FROM favourites"),
       one<{ count: number }>("SELECT COUNT(*) AS count FROM cooking_history"),
@@ -519,6 +521,7 @@ export async function getAdminStats(): Promise<AdminStats> {
     users: Number(users?.count ?? 0),
     admins: Number(admins?.count ?? 0),
     recipes: Number(recipes?.count ?? 0),
+    drafts: Number(drafts?.count ?? 0),
     inventoryItems: Number(inventoryItems?.count ?? 0),
     favourites: Number(favourites?.count ?? 0),
     cookedMeals: Number(cookedMeals?.count ?? 0),

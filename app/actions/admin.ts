@@ -6,6 +6,13 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureDb, one, run } from "@/lib/db";
 import { getIngredientIndex, resolveCanonical, normaliseText } from "@/lib/matching";
 import { slugify } from "@/lib/constants";
+import {
+  RECIPE_IMAGE_FALLBACK,
+  RECIPE_IMAGE_MAX_BYTES,
+  RECIPE_IMAGE_TYPES,
+  isValidImageUrl,
+  sniffImageType,
+} from "@/lib/recipe-image";
 import { fail, field, fields, numericField, success, type ActionState } from "@/lib/action-utils";
 
 const DIETARY = new Set(["vegetarian", "vegan", "eggetarian", "non-vegetarian"]);
@@ -115,8 +122,28 @@ export async function saveRecipeAction(_prev: ActionState, formData: FormData): 
     slug = candidate;
   }
 
+  const recipeId = existing?.id ?? randomUUID();
+
+  // Image: an uploaded file wins over the path/URL field.
   const imageRaw = field(formData, "image");
-  const image = imageRaw.startsWith("/images/") ? imageRaw : `/images/recipes/hero-fallback.svg`;
+  let image = isValidImageUrl(imageRaw) ? imageRaw : RECIPE_IMAGE_FALLBACK;
+  let upload: { mime: string; base64: string } | null = null;
+  const uploaded = formData.get("imageFile");
+  if (uploaded instanceof File && uploaded.size > 0) {
+    if (!(RECIPE_IMAGE_TYPES as readonly string[]).includes(uploaded.type)) {
+      return fail("Recipe image must be a JPG, PNG, WebP or GIF file.");
+    }
+    if (uploaded.size > RECIPE_IMAGE_MAX_BYTES) {
+      return fail("Recipe image must be 2 MB or smaller.");
+    }
+    const bytes = new Uint8Array(await uploaded.arrayBuffer());
+    const sniffed = sniffImageType(bytes);
+    if (!sniffed || sniffed !== uploaded.type) {
+      return fail("Recipe image file is not a valid JPG, PNG, WebP or GIF.");
+    }
+    upload = { mime: sniffed, base64: Buffer.from(bytes).toString("base64") };
+    image = `/api/recipe-image/${recipeId}?v=${Date.now()}`;
+  }
   const allergens = field(formData, "allergens")
     .split(",")
     .map((item) => normaliseText(item))
@@ -141,7 +168,6 @@ export async function saveRecipeAction(_prev: ActionState, formData: FormData): 
     if (value !== null && (value < 0 || value > 10000)) return fail(`${label} must be a positive number.`);
   }
 
-  const recipeId = existing?.id ?? randomUUID();
   const published = formData.get("isPublished") ? 1 : 0;
 
   if (existing) {
@@ -210,6 +236,14 @@ export async function saveRecipeAction(_prev: ActionState, formData: FormData): 
     );
   }
 
+  if (upload) {
+    await run(
+      `INSERT INTO recipe_images (recipe_id, mime, data, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(recipe_id) DO UPDATE SET mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`,
+      [recipeId, upload.mime, upload.base64, new Date().toISOString()],
+    );
+  }
+
   const index = await getIngredientIndex();
   await run("DELETE FROM recipe_ingredients WHERE recipe_id = ?", [recipeId]);
   for (const [sort, item] of ingredientItems.entries()) {
@@ -253,14 +287,43 @@ export async function saveRecipeAction(_prev: ActionState, formData: FormData): 
 }
 
 export async function deleteRecipeAction(recipeId: string): Promise<ActionState> {
+  await ensureDb();
   const guard = await requireAdminUser();
   if (!guard.ok) return fail(guard.error);
-  const recipe = await one<{ id: string; name: string }>("SELECT id, name FROM recipes WHERE id = ?", [recipeId]);
+  if (!recipeId) return fail("Invalid recipe.");
+  const recipe = await one<{ id: string; name: string; slug: string }>(
+    "SELECT id, name, slug FROM recipes WHERE id = ?",
+    [recipeId],
+  );
   if (!recipe) return fail("Recipe not found.");
+  await run("DELETE FROM recipe_images WHERE recipe_id = ?", [recipeId]);
   await run("DELETE FROM recipes WHERE id = ?", [recipeId]);
   revalidatePath("/admin");
   revalidatePath("/recipes");
+  revalidatePath(`/recipes/${recipe.slug}`);
   return success(`Deleted "${recipe.name}".`);
+}
+
+export async function setRecipePublishedAction(recipeId: string, published: boolean): Promise<ActionState> {
+  await ensureDb();
+  const guard = await requireAdminUser();
+  if (!guard.ok) return fail(guard.error);
+  if (typeof recipeId !== "string" || !recipeId) return fail("Invalid recipe.");
+  const recipe = await one<{ id: string; name: string; slug: string }>(
+    "SELECT id, name, slug FROM recipes WHERE id = ?",
+    [recipeId],
+  );
+  if (!recipe) return fail("Recipe not found.");
+  const next = published ? 1 : 0;
+  await run("UPDATE recipes SET is_published = ? WHERE id = ?", [next, recipeId]);
+  revalidatePath("/admin");
+  revalidatePath("/recipes");
+  revalidatePath(`/recipes/${recipe.slug}`);
+  return success(
+    next
+      ? `"${recipe.name}" is published and now shows on the site.`
+      : `"${recipe.name}" is unpublished and hidden from users.`,
+  );
 }
 
 export async function saveCategoryAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
