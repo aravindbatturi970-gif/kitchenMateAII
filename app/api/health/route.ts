@@ -9,7 +9,19 @@ export async function GET() {
   const token = process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
   const config = {
     url: url ? url.replace(/\/\/[^@]*@/, "//") : null,
+    urlVar: process.env.DATABASE_URL
+      ? "DATABASE_URL"
+      : process.env.TURSO_DATABASE_URL
+        ? "TURSO_DATABASE_URL"
+        : null,
+    tokenVar: process.env.DATABASE_AUTH_TOKEN
+      ? "DATABASE_AUTH_TOKEN"
+      : process.env.TURSO_AUTH_TOKEN
+        ? "TURSO_AUTH_TOKEN"
+        : null,
     hasToken: Boolean(token),
+    tokenLength: token ? token.trim().length : 0,
+    tokenTail: token ? token.trim().slice(-4) : null,
     vercel: process.env.VERCEL === "1",
   };
 
