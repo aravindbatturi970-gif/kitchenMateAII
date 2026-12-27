@@ -109,6 +109,7 @@ async function libsqlDriver(): Promise<Driver> {
 
   const authToken =
     process.env.DATABASE_AUTH_TOKEN ||
+    process.env.TURSO_TOKEN ||
     process.env.TURSO_AUTH_TOKEN;
 
   if (
@@ -122,7 +123,7 @@ async function libsqlDriver(): Promise<Driver> {
 
   if (process.env.VERCEL === "1" && !authToken) {
     throw new Error(
-      "Turso auth token is missing. Set DATABASE_AUTH_TOKEN (or TURSO_AUTH_TOKEN)."
+      "Turso auth token is missing. Set DATABASE_AUTH_TOKEN (or TURSO_TOKEN)."
     );
   }
 

@@ -50,7 +50,9 @@ async function rawProbe(url: string, token: string) {
 export async function GET() {
   const url = process.env.DATABASE_URL || process.env.TURSO_DATABASE_URL;
   const token =
-    process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN;
+    process.env.DATABASE_AUTH_TOKEN ||
+    process.env.TURSO_TOKEN ||
+    process.env.TURSO_AUTH_TOKEN;
 
   const config = {
     url: url ? url.replace(/\/\/[^@]*@/, "//") : null,
@@ -61,9 +63,11 @@ export async function GET() {
         : null,
     tokenVar: process.env.DATABASE_AUTH_TOKEN
       ? "DATABASE_AUTH_TOKEN"
-      : process.env.TURSO_AUTH_TOKEN
-        ? "TURSO_AUTH_TOKEN"
-        : null,
+      : process.env.TURSO_TOKEN
+        ? "TURSO_TOKEN"
+        : process.env.TURSO_AUTH_TOKEN
+          ? "TURSO_AUTH_TOKEN"
+          : null,
     hasToken: Boolean(token),
     tokenLength: token ? token.trim().length : 0,
     tokenTail: token ? token.trim().slice(-4) : null,
