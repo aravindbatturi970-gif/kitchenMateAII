@@ -245,4 +245,117 @@ CREATE TABLE IF NOT EXISTS user_feedback (
   status TEXT NOT NULL DEFAULT 'open',
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- ---------------------------------------------------------------------------
+-- Revenue and subscriptions. All changes are additive: existing tables stay.
+-- Only rows with verified = 1 count as real revenue. No sample rows are added.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS subscription_plans (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  price REAL NOT NULL CHECK (price >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  billing_interval TEXT NOT NULL DEFAULT 'monthly' CHECK (billing_interval IN ('monthly','yearly','one_time')),
+  is_active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_id TEXT REFERENCES subscription_plans(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('active','pending','cancelled','expired')),
+  provider TEXT NOT NULL DEFAULT 'manual',
+  provider_ref TEXT,
+  started_at TEXT,
+  renews_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status);
+
+CREATE TABLE IF NOT EXISTS revenue_transactions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  plan_id TEXT REFERENCES subscription_plans(id) ON DELETE SET NULL,
+  provider TEXT NOT NULL,
+  provider_ref TEXT NOT NULL,
+  amount REAL NOT NULL CHECK (amount >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  status TEXT NOT NULL CHECK (status IN ('succeeded','pending','refunded','failed')),
+  payment_method TEXT NOT NULL DEFAULT 'unknown',
+  customer_email TEXT,
+  description TEXT,
+  verified INTEGER NOT NULL DEFAULT 0,
+  paid_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (provider, provider_ref)
+);
+CREATE INDEX IF NOT EXISTS idx_revenue_status ON revenue_transactions(status);
+CREATE INDEX IF NOT EXISTS idx_revenue_paid_at ON revenue_transactions(paid_at);
+CREATE INDEX IF NOT EXISTS idx_revenue_user ON revenue_transactions(user_id);
+
+-- ---------------------------------------------------------------------------
+-- User feedback, suggestions, comments, votes and feedback notifications.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS feedback_posts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL CHECK (category IN ('feature_request','bug_report','ui_ux','service_complaint','recipe_suggestion','general')),
+  subject TEXT NOT NULL,
+  description TEXT NOT NULL,
+  priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high','urgent')),
+  status TEXT NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted','under_review','planned','in_progress','completed','declined')),
+  is_public INTEGER NOT NULL DEFAULT 0,
+  is_important INTEGER NOT NULL DEFAULT 0,
+  merged_into TEXT REFERENCES feedback_posts(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_posts_user ON feedback_posts(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_posts_status ON feedback_posts(status);
+CREATE INDEX IF NOT EXISTS idx_feedback_posts_public ON feedback_posts(is_public, status);
+
+CREATE TABLE IF NOT EXISTS feedback_attachments (
+  feedback_id TEXT PRIMARY KEY REFERENCES feedback_posts(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS feedback_comments (
+  id TEXT PRIMARY KEY,
+  feedback_id TEXT NOT NULL REFERENCES feedback_posts(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_comments_feedback ON feedback_comments(feedback_id, created_at);
+
+CREATE TABLE IF NOT EXISTS feedback_votes (
+  feedback_id TEXT NOT NULL REFERENCES feedback_posts(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (feedback_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_votes_feedback ON feedback_votes(feedback_id);
+
+CREATE TABLE IF NOT EXISTS feedback_notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  feedback_id TEXT REFERENCES feedback_posts(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('reply','status')),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_notifications_user ON feedback_notifications(user_id, created_at);
 `;

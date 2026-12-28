@@ -14,6 +14,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
+  Receipt,
   Search,
   Settings,
   ShieldCheck,
@@ -58,6 +60,12 @@ const GROUPS = [
     links: [
       { href: "/favourites", label: "Favourites", Icon: Heart },
       { href: "/history", label: "Cooking History", Icon: History },
+    ],
+  },
+  {
+    label: "Community",
+    links: [
+      { href: "/feedback", label: "Feedback & Suggestions", Icon: MessageSquare },
     ],
   },
   {
@@ -132,10 +140,27 @@ export function AppShell({
       {user.role === "admin" && (
         <div>
           <p className="px-3 pb-1.5 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-muted">Admin</p>
-          <Link href="/admin" className="nav-link" data-active={isActive("/admin")}>
-            <ShieldCheck size={17} aria-hidden />
-            Admin dashboard
-          </Link>
+          <div className="space-y-0.5">
+            {[
+              { href: "/admin", label: "Admin dashboard", Icon: ShieldCheck },
+              { href: "/admin/revenue", label: "Revenue Dashboard", Icon: Receipt },
+              { href: "/admin/feedback", label: "Feedback Management", Icon: MessageSquare },
+            ].map(({ href, label, Icon }) => {
+              const adminSectionActive =
+                href === "/admin"
+                  ? pathname === "/admin" ||
+                    (pathname.startsWith("/admin/") &&
+                      !pathname.startsWith("/admin/revenue") &&
+                      !pathname.startsWith("/admin/feedback"))
+                  : isActive(href);
+              return (
+                <Link key={href} href={href} className="nav-link" data-active={adminSectionActive}>
+                  <Icon size={17} aria-hidden />
+                  <span className="flex-1">{label}</span>
+                </Link>
+              );
+            })}
+          </div>
         </div>
       )}
     </nav>

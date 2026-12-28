@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CalendarDays, CheckCheck, ShoppingBasket, Sparkles, Trash2, TriangleAlert } from "lucide-react";
+import { Bell, BellOff, CalendarDays, CheckCheck, MessageSquare, ShoppingBasket, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import {
   deleteNotificationAction,
   markAllNotificationsReadAction,
@@ -27,6 +27,7 @@ const ICONS: Record<string, typeof Bell> = {
   meal: CalendarDays,
   shopping: ShoppingBasket,
   recipes: Sparkles,
+  feedback: MessageSquare,
 };
 
 export function NotificationList({ notifications }: { notifications: Notification[] }) {
