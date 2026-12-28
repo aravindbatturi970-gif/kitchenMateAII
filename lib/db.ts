@@ -102,45 +102,37 @@ function d1Driver(db: D1Database): Driver {
 
 /* ------------------------------- Turso / libSQL ------------------------------ */
 
+
 async function libsqlDriver(): Promise<Driver> {
   const url =
-    process.env.DATABASE_URL ||
-    process.env.TURSO_DATABASE_URL;
+    process.env.TURSO_DATABASE_URL ||
+    process.env.DATABASE_URL;
 
   const authToken = process.env.TURSO_AUTH_TOKEN;
 
-  if (
-    process.env.VERCEL === "1" &&
-    (!url || url.startsWith("file:"))
-  ) {
-    throw new Error(
-      "Vercel needs a remote Turso URL. Set DATABASE_URL (or TURSO_DATABASE_URL) to a libsql:// address."
-    );
-  }
+  if (process.env.VERCEL === "1") {
+    if (!url || !url.startsWith("libsql://") && !url.startsWith("https://")) {
+      throw new Error(
+        "Vercel requires a remote Turso database URL. Set TURSO_DATABASE_URL."
+      );
+    }
 
-  if (process.env.VERCEL === "1" && !authToken) {
-    throw new Error(
-      "Turso auth token is missing. Set TURSO_AUTH_TOKEN."
-    );
+    if (!authToken) {
+      throw new Error(
+        "TURSO_AUTH_TOKEN is missing. Add it in Vercel Environment Variables."
+      );
+    }
   }
 
   let databaseUrl = url;
 
-  // Local SQLite fallback for local development only.
   if (!databaseUrl) {
     const dbPath = path.join(
       process.cwd(),
-      "data",
       "kitchenmate.db"
     );
 
-    mkdirSync(path.dirname(dbPath), { recursive: true });
-
     databaseUrl = `file:${dbPath}`;
-  } else if (databaseUrl.startsWith("file:")) {
-    const dbPath = databaseUrl.slice("file:".length);
-
-    mkdirSync(path.dirname(dbPath), { recursive: true });
   }
 
   const client = createClient({
@@ -180,6 +172,7 @@ async function libsqlDriver(): Promise<Driver> {
     },
   };
 }
+
 
 /* --------------------------------- Driver ------------------------------------ */
 
