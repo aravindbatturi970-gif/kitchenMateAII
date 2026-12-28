@@ -128,15 +128,14 @@ Copy `.env.example` to `.env.local` and fill in what you need. **The app runs wi
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DATABASE_URL` | No | `file:./data/kitchenmate.db` by default. Use `libsql://…` for hosted Turso. |
-| `DATABASE_AUTH_TOKEN` | With hosted libSQL | Auth token for the hosted database. |
+| `TURSO_AUTH_TOKEN` | With hosted libSQL | Auth token for the hosted database. |
 | `TURSO_DATABASE_URL` | No | Alias of `DATABASE_URL`, read when that one is empty. |
-| `TURSO_AUTH_TOKEN` | No | Alias of `DATABASE_AUTH_TOKEN`, read when that one is empty. |
 | `OPENAI_API_KEY` | For AI features | Server-side key for vision + chat. Never exposed to the browser. |
 | `OPENAI_BASE_URL` | No | Defaults to `https://freebuff.com/api/v1/paid`. Point at any OpenAI-compatible endpoint. |
 | `AI_MODEL` | No | Chat model (default `gpt-4o-mini`). |
 | `AI_VISION_MODEL` | No | Vision model (defaults to `AI_MODEL`). |
 
-`OPENAI_API_KEY`, `DATABASE_AUTH_TOKEN` and any secret must stay in untracked env files or your host's secret store. `.env` and `data/*.db` are gitignored.
+`OPENAI_API_KEY`, `TURSO_AUTH_TOKEN` and any secret must stay in untracked env files or your host's secret store. `.env` and `data/*.db` are gitignored.
 
 ---
 
@@ -164,7 +163,7 @@ This deletes local SQLite files (`data/kitchenmate.db`, `-wal`, `-shm`) and re-a
 ### Hosted database (Turso)
 
 1. Create a database at <https://turso.tech>.
-2. Set `DATABASE_URL=libsql://<db>-<org>.turso.io` and `DATABASE_AUTH_TOKEN=…`.
+2. Set `DATABASE_URL=libsql://<db>-<org>.turso.io` and `TURSO_AUTH_TOKEN=…`.
 3. Start the app once (locally or deployed). The schema and seed are applied automatically.
 
 Any libSQL-compatible service works because the client is `@libsql/client`.
@@ -271,7 +270,7 @@ Vercel's filesystem is ephemeral, so the local SQLite **file will not persist or
    `bun.lock` is the only tracked lockfile, so Vercel installs with Bun. Do not commit `package-lock.json`.
 3. Environment variables (Production and Preview):
    - `DATABASE_URL=libsql://…`
-   - `DATABASE_AUTH_TOKEN=…`
+   - `TURSO_AUTH_TOKEN=…`
    - `OPENAI_API_KEY=…` (only if you want AI features)
    - optionally `OPENAI_BASE_URL`, `AI_MODEL`, `AI_VISION_MODEL`
    Use the `libsql://` URL, never a `file:` path. A `file:` path on Vercel loses all data on every cold start.
