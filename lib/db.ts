@@ -1,6 +1,4 @@
 
-import { mkdirSync } from "node:fs";
-import * as path from "node:path";
 import { createClient } from "@libsql/client";
 
 import { categories, ingredientCatalog, recipes } from "./seed-data";
@@ -20,15 +18,17 @@ const globalForDb = globalThis as unknown as {
   __kmInit?: Promise<void>;
 };
 
-/* ------------------------------ Cloudflare D1 ------------------------------- */
+type D1Result = {
+  results?: Record<string, unknown>[];
+  meta?: { changes?: number };
+};
 
-type D1Meta = { changes?: number };
-type D1Result = { results?: Record<string, unknown>[]; meta?: D1Meta };
 type D1Statement = {
   bind(...values: unknown[]): D1Statement;
   all(): Promise<D1Result>;
   run(): Promise<D1Result>;
 };
+
 type D1Database = {
   prepare(sql: string): D1Statement;
   batch(statements: D1Statement[]): Promise<D1Result[]>;
@@ -41,9 +41,8 @@ function d1Binding(): D1Database | null {
 
   const candidate = context?.env?.DB as D1Database | undefined;
 
-  if (!candidate) return null;
-
   if (
+    !candidate ||
     typeof candidate.prepare !== "function" ||
     typeof candidate.batch !== "function"
   ) {
@@ -62,11 +61,9 @@ function toBinding(values: unknown[]): unknown[] {
 }
 
 function d1Driver(db: D1Database): Driver {
-  const prepare = (sql: string, args: unknown[]): D1Statement => {
+  const prepare = (sql: string, args: unknown[]) => {
     const statement = db.prepare(sql);
-    return args.length > 0
-      ? statement.bind(...toBinding(args))
-      : statement;
+    return args.length ? statement.bind(...toBinding(args)) : statement;
   };
 
   return {
@@ -77,9 +74,7 @@ function d1Driver(db: D1Database): Driver {
 
     async execute(sql, args) {
       const result = await prepare(sql, args).run();
-      return {
-        rowsAffected: Number(result.meta?.changes ?? 0),
-      };
+      return { rowsAffected: Number(result.meta?.changes ?? 0) };
     },
 
     async executeMany(statements) {
@@ -88,60 +83,60 @@ function d1Driver(db: D1Database): Driver {
       );
 
       for (let index = 0; index < supported.length; index += 40) {
-        const chunk = supported
-          .slice(index, index + 40)
-          .map((statement) =>
+        await db.batch(
+          supported.slice(index, index + 40).map((statement) =>
             prepare(statement.sql, statement.args ?? [])
-          );
-
-        await db.batch(chunk);
+          )
+        );
       }
     },
   };
 }
 
-/* ------------------------------- Turso / libSQL ------------------------------ */
-
-
 async function libsqlDriver(): Promise<Driver> {
+  const isVercel = process.env.VERCEL === "1";
+
   const url =
-  process.env.KITCHENMATE_TURSO_URL ||
-  process.env.TURSO_DATABASE_URL ||
-  process.env.DATABASE_URL;
+    process.env.KITCHENMATE_TURSO_URL ||
+    process.env.TURSO_DATABASE_URL ||
+    process.env.DATABASE_URL;
 
-const authToken =
-  process.env.KITCHENMATE_TURSO_TOKEN ||
-  process.env.TURSO_AUTH_TOKEN;
-  
+  const authToken =
+    process.env.KITCHENMATE_TURSO_TOKEN ||
+    process.env.TURSO_AUTH_TOKEN;
 
-  if (process.env.VERCEL === "1") {
-    if (!url || !url.startsWith("libsql://") && !url.startsWith("https://")) {
+  let databaseUrl = url;
+
+  if (!databaseUrl) {
+    if (isVercel) {
       throw new Error(
-        "Vercel requires a remote Turso database URL. Set TURSO_DATABASE_URL."
+        "KitchenMate AI: Missing Turso URL. Set KITCHENMATE_TURSO_URL in Vercel."
+      );
+    }
+
+    databaseUrl = `file:${process.cwd()}/kitchenmate.db`;
+  }
+
+  if (isVercel) {
+    if (
+      !databaseUrl.startsWith("libsql://") &&
+      !databaseUrl.startsWith("https://")
+    ) {
+      throw new Error(
+        "KitchenMate AI: Vercel requires a remote Turso URL. Check KITCHENMATE_TURSO_URL."
       );
     }
 
     if (!authToken) {
       throw new Error(
-        "TURSO_AUTH_TOKEN is missing. Add it in Vercel Environment Variables."
+        "KitchenMate AI: Missing Turso token. Set KITCHENMATE_TURSO_TOKEN in Vercel."
       );
     }
   }
 
-  let databaseUrl = url;
-
-  if (!databaseUrl) {
-    const dbPath = path.join(
-      process.cwd(),
-      "kitchenmate.db"
-    );
-
-    databaseUrl = `file:${dbPath}`;
-  }
-
   const client = createClient({
     url: databaseUrl,
-    authToken,
+    ...(authToken ? { authToken } : {}),
   });
 
   return {
@@ -150,7 +145,6 @@ const authToken =
         sql,
         args: args as never[],
       });
-
       return result.rows as unknown as Row[];
     },
 
@@ -159,13 +153,12 @@ const authToken =
         sql,
         args: args as never[],
       });
-
-      return {
-        rowsAffected: Number(result.rowsAffected ?? 0),
-      };
+      return { rowsAffected: Number(result.rowsAffected ?? 0) };
     },
 
     async executeMany(statements) {
+      if (!statements.length) return;
+
       await client.batch(
         statements.map((statement) => ({
           sql: statement.sql,
@@ -177,27 +170,20 @@ const authToken =
   };
 }
 
-
-/* --------------------------------- Driver ------------------------------------ */
-
 function getDriver(): Promise<Driver> {
   if (!globalForDb.__kmDriver) {
     const d1 = d1Binding();
 
     globalForDb.__kmDriver = (
-      d1
-        ? Promise.resolve(d1Driver(d1))
-        : libsqlDriver()
+      d1 ? Promise.resolve(d1Driver(d1)) : libsqlDriver()
     ).catch((error: unknown) => {
       globalForDb.__kmDriver = undefined;
       throw error;
     });
   }
 
-  return globalForDb.__kmDriver!;
+  return globalForDb.__kmDriver;
 }
-
-/* ----------------------------------- Queries ---------------------------------- */
 
 export async function all<T>(
   sql: string,
@@ -205,8 +191,7 @@ export async function all<T>(
 ): Promise<T[]> {
   const driver = await getDriver();
   const rows = await driver.query(sql, args);
-  // Turso returns Row class instances. React Server Components accept only
-  // plain objects, so copy every row into a plain object.
+
   return rows.map((row) => {
     const plain: Row = {};
     for (const key of Object.keys(row)) plain[key] = row[key];
@@ -230,12 +215,10 @@ export async function run(
   return driver.execute(sql, args);
 }
 
-/* ----------------------------------- Schema ----------------------------------- */
-
 const SCHEMA_STATEMENTS: DriverStatement[] = SCHEMA_SQL.split(";")
   .map((part) => part.trim())
-  .filter((part) => part.length > 0)
-  .filter((part) => !/^PRAGMA\s+journal_mode/i.test(part))
+  .filter(Boolean)
+  .filter((part) => !/^PRAGMA\b/i.test(part))
   .map((sql) => ({ sql }));
 
 async function seed(driver: Driver) {
@@ -250,24 +233,26 @@ async function seed(driver: Driver) {
 
   for (const category of categories) {
     statements.push({
-      sql: `INSERT INTO ingredient_categories (slug, name, icon, sort) VALUES (?, ?, ?, ?)
-            ON CONFLICT(slug) DO UPDATE SET name = excluded.name, icon = excluded.icon, sort = excluded.sort`,
-      args: [
-        category.slug,
-        category.name,
-        category.icon,
-        category.sort,
-      ],
+      sql: `INSERT INTO ingredient_categories (slug, name, icon, sort)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(slug) DO UPDATE SET
+              name = excluded.name,
+              icon = excluded.icon,
+              sort = excluded.sort`,
+      args: [category.slug, category.name, category.icon, category.sort],
     });
   }
 
   for (const ingredient of ingredientCatalog) {
     statements.push({
-      sql: `INSERT INTO ingredients (canonical, name, aliases, category, allergen, is_staple)
+      sql: `INSERT INTO ingredients
+            (canonical, name, aliases, category, allergen, is_staple)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(canonical) DO UPDATE SET
-              aliases = excluded.aliases, category = excluded.category,
-              allergen = excluded.allergen, is_staple = excluded.is_staple`,
+              aliases = excluded.aliases,
+              category = excluded.category,
+              allergen = excluded.allergen,
+              is_staple = excluded.is_staple`,
       args: [
         ingredient.canonical,
         ingredient.name,
@@ -281,9 +266,11 @@ async function seed(driver: Driver) {
 
   for (const recipe of recipes) {
     statements.push({
-      sql: `INSERT OR IGNORE INTO recipes (id, slug, name, description, image, cuisine, meal_types, dietary,
-              prep_minutes, cook_minutes, difficulty, servings, calories, protein, carbs, fat, fibre,
-              allergens, tips, substitutions, cost_band, est_cost_per_serving, is_published)
+      sql: `INSERT OR IGNORE INTO recipes
+            (id, slug, name, description, image, cuisine, meal_types, dietary,
+             prep_minutes, cook_minutes, difficulty, servings, calories,
+             protein, carbs, fat, fibre, allergens, tips, substitutions,
+             cost_band, est_cost_per_serving, is_published)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       args: [
         recipe.id,
@@ -313,7 +300,8 @@ async function seed(driver: Driver) {
 
     for (const [index, ingredient] of recipe.ingredients.entries()) {
       statements.push({
-        sql: `INSERT INTO recipe_ingredients (recipe_id, name, canonical, quantity, unit, note, optional, sort)
+        sql: `INSERT INTO recipe_ingredients
+              (recipe_id, name, canonical, quantity, unit, note, optional, sort)
               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           recipe.id,
@@ -330,13 +318,10 @@ async function seed(driver: Driver) {
 
     for (const [index, step] of recipe.steps.entries()) {
       statements.push({
-        sql: `INSERT INTO recipe_instructions (recipe_id, step, text, timer_minutes) VALUES (?, ?, ?, ?)`,
-        args: [
-          recipe.id,
-          index + 1,
-          step.text,
-          step.timerMinutes ?? null,
-        ],
+        sql: `INSERT INTO recipe_instructions
+              (recipe_id, step, text, timer_minutes)
+              VALUES (?, ?, ?, ?)`,
+        args: [recipe.id, index + 1, step.text, step.timerMinutes ?? null],
       });
     }
   }
