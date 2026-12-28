@@ -105,10 +105,14 @@ function d1Driver(db: D1Database): Driver {
 
 async function libsqlDriver(): Promise<Driver> {
   const url =
-    process.env.TURSO_DATABASE_URL ||
-    process.env.DATABASE_URL;
+  process.env.KITCHENMATE_TURSO_URL ||
+  process.env.TURSO_DATABASE_URL ||
+  process.env.DATABASE_URL;
 
-  const authToken = process.env.TURSO_AUTH_TOKEN;
+const authToken =
+  process.env.KITCHENMATE_TURSO_TOKEN ||
+  process.env.TURSO_AUTH_TOKEN;
+  
 
   if (process.env.VERCEL === "1") {
     if (!url || !url.startsWith("libsql://") && !url.startsWith("https://")) {
